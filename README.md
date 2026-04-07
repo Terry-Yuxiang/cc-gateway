@@ -1,6 +1,35 @@
 # cc-gateway
 
-A lightweight CLI tool that lets you run Claude Code against any LLM provider by switching the command name. Type `claude-g` instead of `claude` to route through Gemini, `claude-w` for OpenAI — with zero change to your workflow or flags.
+<div align="center">
+
+**Use Claude Code — the most powerful AI coding agent — with any LLM API key.**
+
+Gemini · OpenAI · Mistral · Groq · DeepSeek · and more
+
+[![GitHub stars](https://img.shields.io/github/stars/Terry-Yuxiang/cc-gateway?style=social)](https://github.com/Terry-Yuxiang/cc-gateway/stargazers)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+[中文文档](README_CN.md)
+
+</div>
+
+---
+
+## Why cc-gateway?
+
+Claude Code is the best AI coding agent available. But you don't need an Anthropic subscription to use it.
+
+With cc-gateway, you can point Claude Code at **any LLM provider** — Gemini, GPT-4o, Groq, DeepSeek, Mistral — using your own API keys. Zero changes to your workflow. Just type `claude-g` instead of `claude`.
+
+```
+claude-g "refactor this module"   # runs Claude Code, powered by Gemini
+claude-w "write unit tests"       # same agent, powered by GPT-4o
+claude                            # your normal Anthropic Claude
+```
+
+Everything works — file editing, bash execution, multi-step agents, all Claude Code tools.
+
+---
 
 ## How it works
 
@@ -8,20 +37,17 @@ A lightweight CLI tool that lets you run Claude Code against any LLM provider by
 claude-g [args...]
     │
     ▼
-litellm proxy (localhost, auto-started)
+litellm proxy (auto-started locally, ~3s on first run)
     │
     ▼
-Gemini / OpenAI / Mistral / Groq / ...
+Gemini / OpenAI / Groq / DeepSeek / ...
 ```
 
-For Anthropic-compatible endpoints, requests are forwarded directly via environment variables. For other providers, a local [litellm](https://github.com/BerriAI/litellm) proxy handles the protocol translation transparently.
+cc-gateway generates thin shell wrappers that inject `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY`, then exec the real `claude` binary. A local [litellm](https://github.com/BerriAI/litellm) proxy handles protocol translation so Claude Code's API calls reach any provider transparently.
 
-## Requirements
+---
 
-- [Claude Code](https://claude.ai/code) installed
-- For non-Anthropic providers: `litellm` or `uv` (see [Installation](#installation))
-
-## Installation
+## Quickstart
 
 ```bash
 git clone https://github.com/Terry-Yuxiang/cc-gateway
@@ -29,87 +55,47 @@ cd cc-gateway
 sh install.sh
 ```
 
-**litellm** is required for providers like Gemini, OpenAI, Mistral, Groq, etc. Install one of:
+> `install.sh` also installs `litellm` automatically if not found.
+
+Then add a provider:
 
 ```bash
-pip install 'litellm[proxy]'   # install globally
-brew install uv                # uv is used automatically — no manual install needed
-```
-
-Make sure `~/.local/bin` is in your `PATH`:
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"   # add to ~/.zshrc or ~/.bashrc
-```
-
-## Quick start
-
-```bash
-# Add a provider
 cc-gateway add g
-
-# Provider type:
-#   anthropic-compat  any Anthropic-compatible endpoint (default)
-#   gemini            Google Gemini
-#   openai            OpenAI
-#   azure             Azure OpenAI
-#   mistral           Mistral AI
-#   groq              Groq
-#   deepseek          DeepSeek
-#   together          Together AI
-#   bedrock           AWS Bedrock
-#   vertex            Google Vertex AI
-#   cohere            Cohere
-# type [anthropic-compat]: gemini
-# model (e.g. gemini/gemini-2.0-flash): gemini/gemini-flash-latest
-# api_key: <your-key>
-
-# Generate the wrapper script
-cc-gateway apply
-
-# Use it — litellm starts automatically on first run
-claude-g
 ```
 
-## Config file
-
-Located at `~/.cc-gateway/config.yaml`. Edit directly or via `cc-gateway edit`.
-
-```yaml
-providers:
-  # Gemini via litellm proxy (auto-started)
-  g:
-    type: gemini
-    model: gemini/gemini-flash-latest
-    api_key: <your-gemini-api-key>
-
-  # OpenAI via litellm proxy
-  w:
-    type: openai
-    model: openai/gpt-4o
-    api_key: <your-openai-api-key>
-
-  # Any Anthropic-compatible endpoint (direct, no proxy)
-  custom:
-    base_url: https://your-proxy.com
-    api_key: <your-key>
 ```
+Provider type [anthropic-compat]: gemini
+model (e.g. gemini/gemini-2.0-flash): gemini/gemini-flash-latest
+api_key: <your-gemini-api-key>
+```
+
+```bash
+cc-gateway apply   # generate the wrapper script
+claude-g           # use Claude Code powered by Gemini
+```
+
+That's it. litellm starts automatically in the background on first use.
+
+---
 
 ## Supported providers
 
-| Type | Example model |
-|------|--------------|
-| `gemini` | `gemini/gemini-flash-latest` |
-| `openai` | `openai/gpt-4o` |
-| `azure` | `azure/gpt-4o` |
-| `mistral` | `mistral/mistral-large-latest` |
-| `groq` | `groq/llama-3.3-70b-versatile` |
-| `deepseek` | `deepseek/deepseek-chat` |
-| `together` | `together_ai/meta-llama/Llama-3-70b-chat-hf` |
-| `bedrock` | `bedrock/anthropic.claude-3-5-sonnet-20241022-v2:0` |
-| `vertex` | `vertex_ai/gemini-2.0-flash` |
-| `cohere` | `command-r-plus` |
-| `anthropic-compat` | — (any endpoint accepting `/v1/messages`) |
+| Command | Provider | Free tier |
+|---------|----------|-----------|
+| `claude-g` | Google Gemini | ✅ Yes |
+| `claude-w` | OpenAI | ❌ |
+| `claude-d` | DeepSeek | ✅ Yes (very cheap) |
+| `claude-r` | Groq | ✅ Yes |
+| `claude-m` | Mistral | ✅ Yes |
+| `claude-b` | AWS Bedrock | — |
+| `claude-v` | Google Vertex AI | — |
+| `claude-z` | Azure OpenAI | — |
+| `claude-c` | Cohere | ✅ Yes |
+| `claude-t` | Together AI | ✅ Yes |
+
+Any name works — you choose the suffix when running `cc-gateway add <name>`.
+
+---
 
 ## Commands
 
@@ -119,24 +105,57 @@ cc-gateway apply          Generate wrapper scripts from config
 cc-gateway list           List configured providers
 cc-gateway remove <name>  Remove a provider and its wrapper
 cc-gateway edit           Open config in $EDITOR
-cc-gateway stop [name]    Stop litellm proxy (all if no name given)
-cc-gateway status         Show provider and proxy status
+cc-gateway stop [name]    Stop litellm proxy
+cc-gateway status         Show proxy status
 ```
 
-## How the proxy works
+---
 
-When you add a non-`anthropic-compat` provider, `cc-gateway apply` generates:
+## Config
 
-1. A litellm config at `~/.cc-gateway/litellm-<name>.yaml`
-2. A wrapper script at `~/.local/bin/claude-<name>` that:
-   - Checks if the litellm proxy is running
-   - Starts it automatically if not (takes ~3 seconds on first run)
-   - Sets `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` and execs `claude`
+`~/.cc-gateway/config.yaml` — edit directly or via `cc-gateway edit`.
 
-The proxy listens on a deterministic port derived from the provider name (14100–14999), so multiple providers can run simultaneously.
+```yaml
+providers:
+  g:
+    type: gemini
+    model: gemini/gemini-flash-latest
+    api_key: <your-key>
 
-## Tests
+  w:
+    type: openai
+    model: openai/gpt-4o
+    api_key: <your-key>
 
-```bash
-sh tests/test.sh
+  d:
+    type: deepseek
+    model: deepseek/deepseek-chat
+    api_key: <your-key>
+
+  # Anthropic-compatible endpoints work too (no proxy needed)
+  custom:
+    base_url: https://your-proxy.com
+    api_key: <your-key>
 ```
+
+---
+
+## Requirements
+
+- [Claude Code](https://claude.ai/code) installed and in PATH
+- Python 3.10+ (for litellm — auto-installed by `install.sh`)
+- Or: `uv` (`brew install uv`) — then litellm runs via uvx with zero install
+
+---
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=Terry-Yuxiang/cc-gateway&type=Date)](https://star-history.com/#Terry-Yuxiang/cc-gateway&Date)
+
+---
+
+<div align="center">
+
+If cc-gateway saves you money or unlocks Claude Code for you, consider giving it a ⭐
+
+</div>
