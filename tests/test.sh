@@ -68,6 +68,15 @@ result="$(parse_providers)"
 assert_eq "parses first provider" "w|https://openai-proxy.com|sk-abc" "$(echo "$result" | grep '^w|')"
 assert_eq "parses second provider" "g|https://glm-proxy.com|glm-xyz" "$(echo "$result" | grep '^g|')"
 
+printf '%s\n' '--- cmd_add ---'
+printf 'providers:\n' > "$TEST_HOME/.cc-gateway/config.yaml"
+
+# Simulate non-interactive: pipe the answers
+printf 'https://openai-proxy.com\nsk-abc\n' | cmd_add "w"
+
+result="$(parse_providers)"
+assert_eq "add writes provider" "w|https://openai-proxy.com|sk-abc" "$(echo "$result" | grep '^w|')"
+
 summary() {
   printf '\n'
   printf 'Results: %s passed, %s failed\n' "$PASS" "$FAIL"

@@ -33,3 +33,25 @@ parse_providers() {
     }
   ' "$CONFIG_FILE"
 }
+
+cmd_add() {
+  name="${1:-}"
+  if [ -z "$name" ]; then
+    printf 'Usage: cc-gateway add <name>\n' >&2
+    exit 1
+  fi
+
+  printf 'base_url: '
+  read -r base_url
+  printf 'api_key: '
+  read -r api_key
+
+  # Append provider block to config
+  cat >> "$CONFIG_FILE" <<EOF
+  ${name}:
+    base_url: ${base_url}
+    api_key: ${api_key}
+EOF
+
+  printf "Added provider '%s'. Run 'cc-gateway apply' to generate the wrapper.\n" "$name"
+}
