@@ -97,6 +97,18 @@ assert_eq "wrapper sets BASE_URL" \
   "$(echo "$content" | grep 'ANTHROPIC_BASE_URL')"
 assert_eq "wrapper is executable" "ok" "$([ -x "$wrapper" ] && echo ok || echo no)"
 
+printf '%s\n' '--- cmd_list ---'
+cat > "$TEST_HOME/.cc-gateway/config.yaml" <<'YAML'
+providers:
+  w:
+    base_url: https://openai-proxy.com
+    api_key: sk-abc
+YAML
+
+output="$(cmd_list)"
+assert_eq "list shows provider name" "ok" "$(echo "$output" | grep -q 'claude-w' && echo ok || echo no)"
+assert_eq "list shows base_url" "ok" "$(echo "$output" | grep -q 'openai-proxy.com' && echo ok || echo no)"
+
 summary() {
   printf '\n'
   printf 'Results: %s passed, %s failed\n' "$PASS" "$FAIL"

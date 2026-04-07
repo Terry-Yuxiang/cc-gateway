@@ -73,3 +73,18 @@ EOF
     printf "Generated: %s/claude-%s\n" "$BIN_DIR" "$name"
   done
 }
+
+cmd_list() {
+  providers="$(parse_providers)"
+  if [ -z "$providers" ]; then
+    printf 'No providers configured. Run: cc-gateway add <name>\n'
+    return
+  fi
+
+  printf '%-12s %-40s %s\n' "COMMAND" "BASE_URL" "WRAPPER"
+  echo "$providers" | while IFS='|' read -r name base_url _; do
+    wrapper="$BIN_DIR/claude-$name"
+    status="$([ -f "$wrapper" ] && echo "$wrapper" || echo '(not applied)')"
+    printf '%-12s %-40s %s\n' "claude-$name" "$base_url" "$status"
+  done
+}
