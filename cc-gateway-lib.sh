@@ -114,3 +114,9 @@ cmd_remove() {
 
   printf "Removed provider '%s'.\n" "$name"
 }
+
+cmd_edit() {
+  editor="${EDITOR:-vi}"
+  "$editor" "$CONFIG_FILE"
+  printf "Config saved. Run 'cc-gateway apply' to regenerate wrappers.\n"
+}
