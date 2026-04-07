@@ -50,7 +50,7 @@ printf '%s\n' '--- config init ---'
 rm -rf "$TEST_HOME/.cc-gateway"
 init_config
 assert_file_exists "creates config dir" "$TEST_HOME/.cc-gateway/config.yaml"
-actual="$(cat "$TEST_HOME/.cc-gateway/config.yaml")"
+actual="$(head -1 "$TEST_HOME/.cc-gateway/config.yaml")"
 assert_eq "config file has providers key" "providers:" "$actual"
 
 summary() {
