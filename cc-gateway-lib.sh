@@ -12,46 +12,140 @@ init_config() {
   fi
 }
 
+# Emits: name|type|param|api_key
+# type: "anthropic-compat" or litellm provider type (gemini, openai, ...)
+# param: base_url (for anthropic-compat) or litellm model string (for others)
 parse_providers() {
-  # Emits: name|base_url|api_key  (one line per provider)
   awk '
     /^providers:/ { in_p=1; next }
     in_p && /^  [^ #]/ {
       sub(/:[ \t]*$/, ""); sub(/^  /, "")
-      current = $0; base = ""; key = ""
+      current = $0; ptype = ""; model = ""; base = ""; key = ""
       next
     }
+    in_p && /^    type:/ {
+      sub(/^    type:[ \t]*/, ""); ptype = $0; next
+    }
+    in_p && /^    model:/ {
+      sub(/^    model:[ \t]*/, ""); model = $0; next
+    }
     in_p && /^    base_url:/ {
-      sub(/^    base_url:[ \t]*/, "")
-      base = $0; next
+      sub(/^    base_url:[ \t]*/, ""); base = $0; next
     }
     in_p && /^    api_key:/ {
-      sub(/^    api_key:[ \t]*/, "")
-      key = $0
-      if (current != "") print current "|" base "|" key
+      sub(/^    api_key:[ \t]*/, ""); key = $0
+      if (current != "") {
+        if (ptype == "" || ptype == "anthropic-compat") {
+          print current "|anthropic-compat|" base "|" key
+        } else {
+          print current "|" ptype "|" model "|" key
+        }
+      }
       next
     }
   ' "$CONFIG_FILE"
 }
 
+# Deterministic port 14100-14999 based on provider name
+port_for_name() {
+  printf '%s' "$1" | od -An -tu1 | tr -s ' \n' ' ' | \
+    awk '{s=0; for(i=1;i<=NF;i++) s+=$i; print 14100 + (s % 900)}'
+}
+
+litellm_config_path() { printf '%s/litellm-%s.yaml' "$CONFIG_DIR" "$1"; }
+litellm_pid_path()    { printf '%s/litellm-%s.pid'  "$CONFIG_DIR" "$1"; }
+litellm_log_path()    { printf '%s/litellm-%s.log'  "$CONFIG_DIR" "$1"; }
+
+write_litellm_config() {
+  ptype="$1"; model="$2"; api_key="$3"; out="$4"
+  model_name="$(printf '%s' "$model" | sed 's|.*/||')"
+  cat > "$out" <<EOF
+model_list:
+  - model_name: "${model_name}"
+    litellm_params:
+      model: ${model}
+      api_key: ${api_key}
+  - model_name: "*"
+    litellm_params:
+      model: ${model}
+      api_key: ${api_key}
+
+litellm_settings:
+  drop_params: true
+EOF
+}
+
+_stop_litellm() {
+  name="$1"
+  pid_path="$(litellm_pid_path "$name")"
+  pid="$(cat "$pid_path" 2>/dev/null)"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    kill "$pid"
+    rm -f "$pid_path"
+    printf "Stopped litellm for provider '%s' (pid %s)\n" "$name" "$pid"
+  else
+    rm -f "$pid_path"
+    printf "Provider '%s': not running.\n" "$name"
+  fi
+}
+
 cmd_add() {
   name="${1:-}"
   if [ -z "$name" ]; then
-    printf 'Usage: cc-gateway add <name>\n' >&2
-    exit 1
+    printf 'Usage: cc-gateway add <name>\n' >&2; exit 1
   fi
 
-  printf 'base_url: '
-  read -r base_url
-  printf 'api_key: '
-  read -r api_key
+  printf 'Provider type:\n'
+  printf '  anthropic-compat  any Anthropic-compatible endpoint (default)\n'
+  printf '  gemini            Google Gemini\n'
+  printf '  openai            OpenAI\n'
+  printf '  azure             Azure OpenAI\n'
+  printf '  mistral           Mistral AI\n'
+  printf '  groq              Groq\n'
+  printf '  deepseek          DeepSeek\n'
+  printf '  together          Together AI\n'
+  printf '  bedrock           AWS Bedrock\n'
+  printf '  vertex            Google Vertex AI\n'
+  printf '  cohere            Cohere\n'
+  printf 'type [anthropic-compat]: '
+  read -r provider_type
+  provider_type="${provider_type:-anthropic-compat}"
 
-  # Append provider block to config
-  cat >> "$CONFIG_FILE" <<EOF
+  if [ "$provider_type" = "anthropic-compat" ]; then
+    printf 'base_url: '
+    read -r base_url
+    printf 'api_key: '
+    read -r api_key
+    cat >> "$CONFIG_FILE" <<EOF
   ${name}:
     base_url: ${base_url}
     api_key: ${api_key}
 EOF
+  else
+    case "$provider_type" in
+      gemini)   example="gemini/gemini-2.0-flash" ;;
+      openai)   example="openai/gpt-4o" ;;
+      azure)    example="azure/gpt-4o" ;;
+      mistral)  example="mistral/mistral-large-latest" ;;
+      groq)     example="groq/llama-3.3-70b-versatile" ;;
+      deepseek) example="deepseek/deepseek-chat" ;;
+      together) example="together_ai/meta-llama/Llama-3-70b-chat-hf" ;;
+      bedrock)  example="bedrock/anthropic.claude-3-5-sonnet-20241022-v2:0" ;;
+      vertex)   example="vertex_ai/gemini-2.0-flash" ;;
+      cohere)   example="command-r-plus" ;;
+      *)        example="<provider>/<model>" ;;
+    esac
+    printf 'model (e.g. %s): ' "$example"
+    read -r model
+    printf 'api_key: '
+    read -r api_key
+    cat >> "$CONFIG_FILE" <<EOF
+  ${name}:
+    type: ${provider_type}
+    model: ${model}
+    api_key: ${api_key}
+EOF
+  fi
 
   printf "Added provider '%s'. Run 'cc-gateway apply' to generate the wrapper.\n" "$name"
 }
@@ -59,16 +153,79 @@ EOF
 cmd_apply() {
   mkdir -p "$BIN_DIR"
 
-  parse_providers | while IFS='|' read -r name base_url api_key; do
+  parse_providers | while IFS='|' read -r name ptype param api_key; do
     wrapper="$BIN_DIR/claude-$name"
-    cat > "$wrapper" <<EOF
+
+    if [ "$ptype" = "anthropic-compat" ]; then
+      cat > "$wrapper" <<EOF
 #!/bin/sh
 # generated by cc-gateway — do not edit manually
 exec env \\
-  ANTHROPIC_BASE_URL="${base_url}" \\
+  ANTHROPIC_BASE_URL="${param}" \\
   ANTHROPIC_API_KEY="${api_key}" \\
   claude "\$@"
 EOF
+    else
+      port="$(port_for_name "$name")"
+      config_path="$(litellm_config_path "$name")"
+      pid_path="$(litellm_pid_path "$name")"
+      log_path="$(litellm_log_path "$name")"
+
+      write_litellm_config "$ptype" "$param" "$api_key" "$config_path"
+      # model_name for litellm: strip provider prefix (gemini/gemini-flash-latest → gemini-flash-latest)
+      model_name="$(printf '%s' "$param" | sed 's|.*/||')"
+
+      cat > "$wrapper" <<EOF
+#!/bin/sh
+# generated by cc-gateway — do not edit manually
+LITELLM_PORT=${port}
+LITELLM_PID="${pid_path}"
+LITELLM_CONFIG="${config_path}"
+LITELLM_LOG="${log_path}"
+
+_litellm_running() {
+  pid="\$(cat "\$LITELLM_PID" 2>/dev/null)" || return 1
+  kill -0 "\$pid" 2>/dev/null || return 1
+  curl -sf --max-time 2 "http://localhost:\$LITELLM_PORT/health/liveliness" > /dev/null 2>&1
+}
+
+_start_litellm() {
+  if command -v litellm > /dev/null 2>&1; then
+    litellm --config "\$LITELLM_CONFIG" --port "\$LITELLM_PORT" > "\$LITELLM_LOG" 2>&1 &
+  elif command -v uvx > /dev/null 2>&1; then
+    uvx --from 'litellm[proxy]' litellm --config "\$LITELLM_CONFIG" --port "\$LITELLM_PORT" > "\$LITELLM_LOG" 2>&1 &
+  else
+    printf 'cc-gateway: litellm not found.\n' >&2
+    printf '  Install:  pip install litellm[proxy]\n' >&2
+    printf '  Or:       brew install uv  (uvx will be used automatically)\n' >&2
+    return 1
+  fi
+  echo \$! > "\$LITELLM_PID"
+}
+
+if ! _litellm_running; then
+  printf 'cc-gateway: starting litellm for [${name}] on port %s...\n' "\$LITELLM_PORT" >&2
+  _start_litellm || exit 1
+  i=0
+  while [ \$i -lt 30 ]; do
+    _litellm_running && break
+    sleep 0.5
+    i=\$((i + 1))
+  done
+  if ! _litellm_running; then
+    printf 'cc-gateway: litellm failed to start. Check: %s\n' "\$LITELLM_LOG" >&2
+    exit 1
+  fi
+  printf 'cc-gateway: ready.\n' >&2
+fi
+
+exec env \\
+  ANTHROPIC_BASE_URL="http://localhost:\${LITELLM_PORT}" \\
+  ANTHROPIC_API_KEY="sk-cc-gateway" \\
+  claude --model ${model_name} "\$@"
+EOF
+    fi
+
     chmod +x "$wrapper"
     printf "Generated: %s/claude-%s\n" "$BIN_DIR" "$name"
   done
@@ -81,31 +238,32 @@ cmd_list() {
     return
   fi
 
-  printf '%-12s %-40s %s\n' "COMMAND" "BASE_URL" "WRAPPER"
-  echo "$providers" | while IFS='|' read -r name base_url _; do
+  printf '%-12s %-16s %-40s %s\n' "COMMAND" "TYPE" "ENDPOINT/MODEL" "WRAPPER"
+  echo "$providers" | while IFS='|' read -r name ptype param _; do
     wrapper="$BIN_DIR/claude-$name"
-    status="$([ -f "$wrapper" ] && echo "$wrapper" || echo '(not applied)')"
-    printf '%-12s %-40s %s\n' "claude-$name" "$base_url" "$status"
+    wstatus="$([ -f "$wrapper" ] && echo "$wrapper" || echo '(not applied)')"
+    printf '%-12s %-16s %-40s %s\n' "claude-$name" "$ptype" "$param" "$wstatus"
   done
 }
 
 cmd_remove() {
   name="${1:-}"
   if [ -z "$name" ]; then
-    printf 'Usage: cc-gateway remove <name>\n' >&2
-    exit 1
+    printf 'Usage: cc-gateway remove <name>\n' >&2; exit 1
   fi
 
-  # Remove provider block (name: + base_url: + api_key: = 3 lines, skip 2 after name)
+  _stop_litellm "$name" 2>/dev/null || true
+  rm -f "$(litellm_config_path "$name")"
+
   tmp="$(mktemp)"
   awk -v target="  ${name}:" '
-    $0 == target { skip=2; next }
-    skip > 0 { skip--; next }
+    $0 == target { skip=1; next }
+    skip && /^    / { next }
+    skip { skip=0 }
     { print }
   ' "$CONFIG_FILE" > "$tmp"
   mv "$tmp" "$CONFIG_FILE"
 
-  # Delete wrapper if it exists
   wrapper="$BIN_DIR/claude-$name"
   if [ -f "$wrapper" ]; then
     rm "$wrapper"
@@ -119,4 +277,45 @@ cmd_edit() {
   editor="${EDITOR:-vi}"
   "$editor" "$CONFIG_FILE"
   printf "Config saved. Run 'cc-gateway apply' to regenerate wrappers.\n"
+}
+
+cmd_stop() {
+  name="${1:-}"
+  if [ -n "$name" ]; then
+    _stop_litellm "$name"
+  else
+    found=0
+    for pid_file in "$CONFIG_DIR"/litellm-*.pid; do
+      [ -f "$pid_file" ] || continue
+      provider="$(basename "$pid_file" .pid | sed 's/^litellm-//')"
+      _stop_litellm "$provider"
+      found=1
+    done
+    [ "$found" -eq 0 ] && printf 'No litellm proxies running.\n'
+  fi
+}
+
+cmd_status() {
+  providers="$(parse_providers)"
+  if [ -z "$providers" ]; then
+    printf 'No providers configured.\n'; return
+  fi
+
+  printf '%-12s %-16s %s\n' "COMMAND" "TYPE" "STATUS"
+  echo "$providers" | while IFS='|' read -r name ptype param _; do
+    if [ "$ptype" = "anthropic-compat" ]; then
+      printf '%-12s %-16s %s\n' "claude-$name" "direct" "$param"
+    else
+      port="$(port_for_name "$name")"
+      pid_path="$(litellm_pid_path "$name")"
+      pid="$(cat "$pid_path" 2>/dev/null)"
+      if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && \
+         curl -sf --max-time 2 "http://localhost:$port/health/liveliness" > /dev/null 2>&1; then
+        st="running (pid $pid, port $port)"
+      else
+        st="stopped"
+      fi
+      printf '%-12s %-16s %s\n' "claude-$name" "$ptype" "$st"
+    fi
+  done
 }

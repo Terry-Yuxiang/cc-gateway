@@ -9,11 +9,13 @@ usage() {
 cc-gateway — Claude Code provider switcher
 
 Usage:
-  cc-gateway add <name>     Add a provider (prompts for url + key)
+  cc-gateway add <name>     Add a provider (prompts for type + credentials)
   cc-gateway apply          Generate wrapper scripts from config
   cc-gateway list           List configured providers
   cc-gateway remove <name>  Remove a provider and its wrapper
   cc-gateway edit           Open config in \$EDITOR
+  cc-gateway stop [name]    Stop litellm proxy (all if no name given)
+  cc-gateway status         Show provider and proxy status
 EOF
 }
 
@@ -25,5 +27,7 @@ case "${1:-}" in
   list)    cmd_list ;;
   remove)  cmd_remove "${2:-}" ;;
   edit)    cmd_edit ;;
+  stop)    cmd_stop "${2:-}" ;;
+  status)  cmd_status ;;
   *)       usage ;;
 esac
