@@ -22,17 +22,52 @@ case ":$PATH:" in
     ;;
 esac
 
-printf "Run 'cc-gateway add <name>' to get started.\n"
+# Ensure litellm is available (needed for non-anthropic-compat providers)
+printf '\n--- litellm proxy ---\n'
 
-# Check litellm availability (needed for non-anthropic-compat providers)
-printf '\n--- litellm proxy (for Gemini / OpenAI / Mistral / etc.) ---\n'
 if command -v litellm > /dev/null 2>&1; then
   printf "litellm: found (%s)\n" "$(command -v litellm)"
+
 elif command -v uvx > /dev/null 2>&1; then
-  printf "uvx: found — litellm will be auto-run via uvx (no install needed)\n"
+  printf "uvx: found — litellm will run via uvx automatically\n"
+
 else
-  printf "litellm: NOT found\n"
-  printf "To use non-Anthropic providers, install one of:\n"
-  printf "  pip install litellm[proxy]    # install globally\n"
-  printf "  brew install uv               # uvx auto-runs litellm on demand\n"
+  printf "litellm not found, installing...\n"
+
+  # Find a Python >= 3.10
+  PYTHON=""
+  for py in python3.13 python3.12 python3.11 python3.10 python3; do
+    if command -v "$py" > /dev/null 2>&1; then
+      ver="$("$py" -c 'import sys; print(sys.version_info >= (3,10))' 2>/dev/null)"
+      if [ "$ver" = "True" ]; then
+        PYTHON="$py"
+        break
+      fi
+    fi
+  done
+
+  if [ -n "$PYTHON" ]; then
+    printf "Using %s\n" "$PYTHON"
+    "$PYTHON" -m pip install --quiet --break-system-packages 'litellm[proxy]' 2>/dev/null \
+      || "$PYTHON" -m pip install --quiet 'litellm[proxy]'
+    if command -v litellm > /dev/null 2>&1; then
+      printf "litellm: installed (%s)\n" "$(command -v litellm)"
+    else
+      # pip installed it but not in PATH — find and symlink
+      litellm_bin="$("$PYTHON" -c 'import sysconfig; print(sysconfig.get_path("scripts"))' 2>/dev/null)/litellm"
+      if [ -f "$litellm_bin" ]; then
+        ln -sf "$litellm_bin" "$BIN_DIR/litellm"
+        printf "litellm: installed and linked to %s\n" "$BIN_DIR/litellm"
+      else
+        printf "litellm installed but not found in PATH — you may need to add pip's bin dir to PATH\n"
+      fi
+    fi
+  else
+    printf "No Python >= 3.10 found.\n"
+    printf "Install one of:\n"
+    printf "  brew install python@3.13\n"
+    printf "  brew install uv   (then uvx handles litellm automatically)\n"
+  fi
 fi
+
+printf "\nRun 'cc-gateway add <name>' to get started.\n"
