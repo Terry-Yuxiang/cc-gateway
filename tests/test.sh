@@ -77,6 +77,26 @@ printf 'https://openai-proxy.com\nsk-abc\n' | cmd_add "w"
 result="$(parse_providers)"
 assert_eq "add writes provider" "w|https://openai-proxy.com|sk-abc" "$(echo "$result" | grep '^w|')"
 
+printf '%s\n' '--- cmd_apply ---'
+mkdir -p "$TEST_HOME/.local/bin"
+cat > "$TEST_HOME/.cc-gateway/config.yaml" <<'YAML'
+providers:
+  w:
+    base_url: https://openai-proxy.com
+    api_key: sk-abc
+YAML
+
+cmd_apply
+
+wrapper="$TEST_HOME/.local/bin/claude-w"
+assert_file_exists "creates wrapper script" "$wrapper"
+
+content="$(cat "$wrapper")"
+assert_eq "wrapper sets BASE_URL" \
+  "  ANTHROPIC_BASE_URL=\"https://openai-proxy.com\" \\" \
+  "$(echo "$content" | grep 'ANTHROPIC_BASE_URL')"
+assert_eq "wrapper is executable" "ok" "$([ -x "$wrapper" ] && echo ok || echo no)"
+
 summary() {
   printf '\n'
   printf 'Results: %s passed, %s failed\n' "$PASS" "$FAIL"
