@@ -1,9 +1,8 @@
 #!/bin/sh
 set -e
 
-CONFIG_DIR="$HOME/.cc-gateway"
-CONFIG_FILE="$CONFIG_DIR/config.yaml"
-BIN_DIR="$HOME/.local/bin"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+. "$SCRIPT_DIR/cc-gateway-lib.sh"
 
 usage() {
   cat <<EOF
@@ -18,11 +17,13 @@ Usage:
 EOF
 }
 
+init_config
+
 case "${1:-}" in
-  add)     cmd_add "$2" ;;
+  add)     cmd_add "${2:-}" ;;
   apply)   cmd_apply ;;
   list)    cmd_list ;;
-  remove)  cmd_remove "$2" ;;
+  remove)  cmd_remove "${2:-}" ;;
   edit)    cmd_edit ;;
   *)       usage ;;
 esac

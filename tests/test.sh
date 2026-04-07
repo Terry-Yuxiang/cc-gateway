@@ -7,12 +7,12 @@ FAIL=0
 assert_eq() {
   desc="$1"; expected="$2"; actual="$3"
   if [ "$expected" = "$actual" ]; then
-    echo "  PASS: $desc"
+    printf '  PASS: %s\n' "$desc"
     PASS=$((PASS + 1))
   else
-    echo "  FAIL: $desc"
-    echo "    expected: $expected"
-    echo "    actual:   $actual"
+    printf '  FAIL: %s\n' "$desc"
+    printf '    expected: %s\n' "$expected"
+    printf '    actual:   %s\n' "$actual"
     FAIL=$((FAIL + 1))
   fi
 }
@@ -20,10 +20,10 @@ assert_eq() {
 assert_file_exists() {
   desc="$1"; file="$2"
   if [ -f "$file" ]; then
-    echo "  PASS: $desc"
+    printf '  PASS: %s\n' "$desc"
     PASS=$((PASS + 1))
   else
-    echo "  FAIL: $desc (file not found: $file)"
+    printf '  FAIL: %s (file not found: %s)\n' "$desc" "$file"
     FAIL=$((FAIL + 1))
   fi
 }
@@ -31,10 +31,10 @@ assert_file_exists() {
 assert_file_not_exists() {
   desc="$1"; file="$2"
   if [ ! -f "$file" ]; then
-    echo "  PASS: $desc"
+    printf '  PASS: %s\n' "$desc"
     PASS=$((PASS + 1))
   else
-    echo "  FAIL: $desc (file should not exist: $file)"
+    printf '  FAIL: %s (file should not exist: %s)\n' "$desc" "$file"
     FAIL=$((FAIL + 1))
   fi
 }
@@ -46,10 +46,21 @@ export HOME="$TEST_HOME"
 # Source the functions we want to test (skip the case dispatch)
 . "$(dirname "$0")/../cc-gateway-lib.sh"
 
+echo "--- config init ---"
+rm -rf "$TEST_HOME/.cc-gateway"
+init_config
+assert_file_exists "creates config dir" "$TEST_HOME/.cc-gateway/config.yaml"
+actual="$(cat "$TEST_HOME/.cc-gateway/config.yaml")"
+assert_eq "config file has providers key" "providers:" "$actual"
+
 summary() {
   echo ""
   echo "Results: $PASS passed, $FAIL failed"
   [ "$FAIL" -eq 0 ]
 }
 
-trap summary EXIT
+cleanup() {
+  summary
+  rm -rf "$TEST_HOME"
+}
+trap cleanup EXIT
