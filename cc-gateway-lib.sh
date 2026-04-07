@@ -88,3 +88,29 @@ cmd_list() {
     printf '%-12s %-40s %s\n' "claude-$name" "$base_url" "$status"
   done
 }
+
+cmd_remove() {
+  name="${1:-}"
+  if [ -z "$name" ]; then
+    printf 'Usage: cc-gateway remove <name>\n' >&2
+    exit 1
+  fi
+
+  # Remove provider block (name: + base_url: + api_key: = 3 lines, skip 2 after name)
+  tmp="$(mktemp)"
+  awk -v target="  ${name}:" '
+    $0 == target { skip=2; next }
+    skip > 0 { skip--; next }
+    { print }
+  ' "$CONFIG_FILE" > "$tmp"
+  mv "$tmp" "$CONFIG_FILE"
+
+  # Delete wrapper if it exists
+  wrapper="$BIN_DIR/claude-$name"
+  if [ -f "$wrapper" ]; then
+    rm "$wrapper"
+    printf "Removed wrapper: %s\n" "$wrapper"
+  fi
+
+  printf "Removed provider '%s'.\n" "$name"
+}

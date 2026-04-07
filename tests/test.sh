@@ -109,6 +109,25 @@ output="$(cmd_list)"
 assert_eq "list shows provider name" "ok" "$(echo "$output" | grep -q 'claude-w' && echo ok || echo no)"
 assert_eq "list shows base_url" "ok" "$(echo "$output" | grep -q 'openai-proxy.com' && echo ok || echo no)"
 
+printf '%s\n' '--- cmd_remove ---'
+cat > "$TEST_HOME/.cc-gateway/config.yaml" <<'YAML'
+providers:
+  w:
+    base_url: https://openai-proxy.com
+    api_key: sk-abc
+  g:
+    base_url: https://glm-proxy.com
+    api_key: glm-xyz
+YAML
+touch "$TEST_HOME/.local/bin/claude-w"
+
+cmd_remove "w"
+
+result="$(parse_providers)"
+assert_eq "removes provider from config" "" "$(echo "$result" | grep '^w|')"
+assert_eq "keeps other provider" "g|https://glm-proxy.com|glm-xyz" "$(echo "$result" | grep '^g|')"
+assert_file_not_exists "deletes wrapper" "$TEST_HOME/.local/bin/claude-w"
+
 summary() {
   printf '\n'
   printf 'Results: %s passed, %s failed\n' "$PASS" "$FAIL"
