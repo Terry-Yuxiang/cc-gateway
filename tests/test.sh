@@ -46,7 +46,7 @@ export HOME="$TEST_HOME"
 # Source the functions we want to test (skip the case dispatch)
 . "$(dirname "$0")/../cc-gateway-lib.sh"
 
-echo "--- config init ---"
+printf '%s\n' '--- config init ---'
 rm -rf "$TEST_HOME/.cc-gateway"
 init_config
 assert_file_exists "creates config dir" "$TEST_HOME/.cc-gateway/config.yaml"
@@ -54,8 +54,8 @@ actual="$(cat "$TEST_HOME/.cc-gateway/config.yaml")"
 assert_eq "config file has providers key" "providers:" "$actual"
 
 summary() {
-  echo ""
-  echo "Results: $PASS passed, $FAIL failed"
+  printf '\n'
+  printf 'Results: %s passed, %s failed\n' "$PASS" "$FAIL"
   [ "$FAIL" -eq 0 ]
 }
 
