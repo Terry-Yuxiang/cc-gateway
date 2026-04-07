@@ -53,6 +53,21 @@ assert_file_exists "creates config dir" "$TEST_HOME/.cc-gateway/config.yaml"
 actual="$(head -1 "$TEST_HOME/.cc-gateway/config.yaml")"
 assert_eq "config file has providers key" "providers:" "$actual"
 
+printf '%s\n' '--- config parser ---'
+cat > "$TEST_HOME/.cc-gateway/config.yaml" <<'YAML'
+providers:
+  w:
+    base_url: https://openai-proxy.com
+    api_key: sk-abc
+  g:
+    base_url: https://glm-proxy.com
+    api_key: glm-xyz
+YAML
+
+result="$(parse_providers)"
+assert_eq "parses first provider" "w|https://openai-proxy.com|sk-abc" "$(echo "$result" | grep '^w|')"
+assert_eq "parses second provider" "g|https://glm-proxy.com|glm-xyz" "$(echo "$result" | grep '^g|')"
+
 summary() {
   printf '\n'
   printf 'Results: %s passed, %s failed\n' "$PASS" "$FAIL"
