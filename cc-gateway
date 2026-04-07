@@ -1,0 +1,28 @@
+#!/bin/sh
+set -e
+
+CONFIG_DIR="$HOME/.cc-gateway"
+CONFIG_FILE="$CONFIG_DIR/config.yaml"
+BIN_DIR="$HOME/.local/bin"
+
+usage() {
+  cat <<EOF
+cc-gateway — Claude Code provider switcher
+
+Usage:
+  cc-gateway add <name>     Add a provider (prompts for url + key)
+  cc-gateway apply          Generate wrapper scripts from config
+  cc-gateway list           List configured providers
+  cc-gateway remove <name>  Remove a provider and its wrapper
+  cc-gateway edit           Open config in \$EDITOR
+EOF
+}
+
+case "${1:-}" in
+  add)     cmd_add "$2" ;;
+  apply)   cmd_apply ;;
+  list)    cmd_list ;;
+  remove)  cmd_remove "$2" ;;
+  edit)    cmd_edit ;;
+  *)       usage ;;
+esac
